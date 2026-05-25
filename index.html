@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bài 6: Thực hành: Đo tốc độ của vật chuyển động</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true
+            },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .drag-item { cursor: grab; }
+        .drag-item:active { cursor: grabbing; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease, transform 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; transform: translate(-50%, -10px); }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+    <div id="app" class="max-w-6xl mx-auto p-4 flex flex-col h-screen overflow-hidden relative">
+        
+        <transition name="fade">
+            <div v-if="toast.show" 
+                 class="absolute top-20 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-lg shadow-xl text-white font-bold text-center"
+                 :class="toast.isError ? 'bg-red-600' : 'bg-green-600'">
+                <span v-html="toast.message"></span>
+            </div>
+        </transition>
+
+        <header class="bg-blue-700 text-white p-4 rounded-t-lg shadow-md flex justify-between items-center flex-shrink-0">
+            <div>
+                <h1 class="text-2xl font-bold">VẬT LÍ 10 - BÀI 6</h1>
+                <p class="text-sm opacity-90">Thực hành: Đo tốc độ của vật chuyển động</p>
+            </div>
+            <div class="hidden md:block font-semibold">
+                Chương I: Mở đầu
+            </div>
+        </header>
+
+        <nav class="bg-white shadow-md flex overflow-x-auto no-scrollbar rounded-b-lg mb-4 flex-shrink-0">
+            <button v-for="(tab, index) in tabs" :key="index" 
+                @click="changeTab(index + 1)"
+                class="flex-1 py-3 px-4 font-semibold text-center border-b-4 transition-colors whitespace-nowrap"
+                :class="activeTab === index + 1 ? 'border-blue-600 text-blue-600 bg-blue-50' : 'border-transparent text-gray-600 hover:bg-gray-100'">
+                {{ tab }}
+            </button>
+        </nav>
+
+        <main class="flex-1 overflow-y-auto bg-white rounded-lg shadow-md p-6 no-scrollbar relative">
+            
+            <div v-show="activeTab === 1" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">🕹️ Hoạt động: Thiết kế tư duy phòng thí nghiệm</h2>
+                <p class="italic text-gray-600 mb-4">Hãy kéo các tệp dụng cụ thí nghiệm thả vào đúng ô mô tả chức năng kĩ thuật của chúng.</p>
+                
+                <div class="mb-6 p-4 bg-gray-50 rounded-lg min-h-[100px] flex flex-wrap justify-center gap-4 border-2 border-dashed border-gray-300"
+                     @dragover.prevent @drop="drop('source')">
+                    <div v-for="item in sourceList" :key="item.id"
+                         draggable="true" @dragstart="dragStart(item, 'source')"
+                         class="drag-item bg-white border-2 border-blue-500 shadow px-4 py-2 rounded-lg text-sm font-bold text-blue-900 hover:bg-blue-50 transition">
+                        {{ item.text }}
+                    </div>
+                    <div v-if="sourceList.length === 0" class="w-full text-center text-green-600 font-bold italic py-4">
+                        🎉 Tuyệt vời! Bạn đã nắm rõ toàn bộ chức năng các linh kiện thiết bị thực hành!
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
+                    <div v-for="target in targets" :key="target.id"
+                         class="bg-gray-50 rounded-lg p-4 border-2 border-gray-300 flex flex-col justify-between min-h-[120px]"
+                         @dragover.prevent @drop="drop(target.id)">
+                        <p class="text-sm font-medium text-gray-700 mb-3 italic">"{{ target.desc }}"</p>
+                        
+                        <div class="w-full flex justify-center">
+                            <div v-for="item in target.items" :key="item.id"
+                                 class="bg-green-100 border-2 border-green-500 shadow px-4 py-1.5 rounded-lg text-sm font-bold text-green-800">
+                                🛠️ {{ item.text }}
+                            </div>
+                            <div v-if="target.items.length === 0" class="text-gray-400 italic text-xs py-2 border-2 border-dashed border-gray-200 w-full text-center rounded">
+                                Thả linh kiện phù hợp vào đây...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 2">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">📚 Nguyên lý thiết kế đo tốc độ gián tiếp</h2>
+                
+                <div class="flex flex-col lg:flex-row gap-6 items-start">
+                    <div class="flex-1 space-y-6">
+                        <div class="bg-gray-50 border border-gray-200 p-4 rounded-lg shadow-sm">
+                            <h3 class="font-bold text-gray-800 text-base mb-2">1. Quy trình đo gián tiếp</h3>
+                            <p class="text-sm text-gray-700 leading-relaxed">
+                                Tốc độ trung bình của vật không được đo trực tiếp bằng một thiết bị duy nhất, mà được xác định gián tiếp thông qua phép toán:
+                            </p>
+                            <div class="bg-white border border-blue-200 p-2.5 rounded flex items-center justify-center my-3 shadow-inner">
+                                <span class="text-2xl font-bold text-blue-700">$$v = \frac{\Delta s}{\Delta t}$$</span>
+                            </div>
+                            <ul class="list-disc ml-5 space-y-1 text-xs text-gray-600">
+                                <li>$\Delta s$: Khoảng cách giữa 2 vị trí cổng quang điện (đo trực tiếp bằng thước mét).</li>
+                                <li>$\Delta t$: Khoảng thời gian vật di chuyển từ cổng A đến cổng B (đo bằng đồng hồ đếm hiện số).</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="bg-blue-50 border-l-4 border-blue-600 p-4 rounded-lg shadow-sm text-xs space-y-1">
+                            <h3 class="font-bold text-blue-800 text-sm mb-1">2. Chế độ làm việc của đồng hồ hiện số</h3>
+                            <p>• Để đo thời gian chạy qua hai cổng, đồng hồ phải được thiết lập ở **chế độ MODE A ↔ B** (đo khoảng chênh giữa hai cổng cảm biến).</p>
+                            <p>• Tia hồng ngoại tại cổng A bị ngắt $\rightarrow$ Đồng hồ kích hoạt đếm xung điện.</p>
+                            <p>• Tia hồng ngoại tại cổng B bị ngắt $\rightarrow$ Đồng hồ lập tức khóa mạch và hiển thị kết quả thời gian $\Delta t$.</p>
+                        </div>
+                    </div>
+                    
+                    <div class="w-full lg:w-5/12 flex flex-col items-center">
+                        <div class="w-full rounded-lg border border-gray-300 shadow bg-white p-4 flex flex-col items-center justify-center min-h-[250px]">
+                            <svg viewBox="0 0 320 220" class="w-full h-auto">
+                                <line x1="30" y1="20" x2="30" y2="190" stroke="#4b5563" stroke-width="4"/>
+                                <line x1="15" y1="190" x2="100" y2="190" stroke="#4b5563" stroke-width="6"/>
+                                
+                                <line x1="30" y1="50" x2="290" y2="115" stroke="#9ca3af" stroke-width="4"/>
+                                
+                                <rect x="95" y="50" width="12" height="35" fill="#1f2937" rx="2"/>
+                                <circle cx="101" cy="68" r="3" fill="#ef4444"/>
+                                <text x="95" y="45" font-size="10" font-weight="bold" fill="#374151">Cổng A</text>
+                                
+                                <rect x="215" y="80" width="12" height="35" fill="#1f2937" rx="2"/>
+                                <circle cx="221" cy="98" r="3" fill="#ef4444"/>
+                                <text x="215" y="75" font-size="10" font-weight="bold" fill="#374151">Cổng B</text>
+                                
+                                <path d="M 101 85 Q 120 160, 160 160" fill="none" stroke="#111827" stroke-width="1.5"/>
+                                <path d="M 221 115 Q 200 165, 180 160" fill="none" stroke="#111827" stroke-width="1.5"/>
+                                
+                                <rect x="140" y="140" width="60" height="40" fill="#374151" rx="4" stroke="#1f2937" stroke-width="2"/>
+                                <rect x="148" y="148" width="44" height="16" fill="#000"/>
+                                <text x="170" y="161" fill="#22c55e" font-family="monospace" font-size="11" font-weight="bold" text-anchor="middle">0.432 s</text>
+                                <text x="170" y="195" font-size="8" font-weight="bold" text-anchor="middle" fill="#4b5563">ĐỒNG HỒ HIỆN SỐ</text>
+                                
+                                <circle cx="45" cy="50" r="6" fill="#6b7280" stroke="#374151" stroke-width="1"/>
+                            </svg>
+                        </div>
+                        <div class="mt-2 bg-yellow-50 border-l-4 border-yellow-500 p-3 w-full text-xs font-medium text-gray-800 shadow-sm rounded-r">
+                            💡 **Thiết kế mô hình thí nghiệm:** Viên bi lăn tăng tốc trên máng. Thước đo đoạn chặn $\Delta s$ giữa cổng A và B. Tín hiệu quét ngắt hồng ngoại truyền thẳng về hộp xử lý trung tâm.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 3" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">🔬 Phòng thí nghiệm thực hành ảo (Động lực học Real-time)</h2>
+                
+                <div class="bg-gray-50 p-4 rounded-lg mb-4 flex flex-col md:flex-row gap-6 items-center border border-gray-200 flex-shrink-0">
+                    <div class="flex-1 w-full space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="text-xs font-bold text-gray-700 flex justify-between">Khoảng cách giữa 2 cổng ($\Delta s$): <span class="text-blue-600">{{ (sliderDs / 100).toFixed(2) }} m</span></label>
+                                <input type="range" v-model="sliderDs" min="20" max="85" step="5" :disabled="isRolling" class="w-full accent-blue-600 cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-700 flex justify-between">Độ dốc máng nghiêng ($\alpha$): <span class="text-orange-600">{{ sliderAlpha }}°</span></label>
+                                <input type="range" v-model="sliderAlpha" min="5" max="30" step="1" :disabled="isRolling" class="w-full accent-orange-500 cursor-pointer">
+                            </div>
+                        </div>
+                        <button @click="startExperiment" :disabled="isRolling"
+                                class="w-full py-2 bg-blue-600 text-white font-bold rounded shadow hover:bg-blue-700 transition disabled:bg-gray-400">
+                            🚀 THẢ BI THÍ NGHIỆM
+                        </button>
+                    </div>
+                    
+                    <div class="w-full md:w-5/12 bg-white border border-gray-300 p-3 rounded-lg shadow-inner flex flex-col gap-2">
+                        <div class="bg-gray-900 rounded p-3 text-center border-2 border-gray-700 relative">
+                            <span class="absolute top-1 left-2 text-[8px] font-bold text-gray-500">DIGITAL TIMER (MODE A-B)</span>
+                            <p class="text-3xl font-mono font-bold text-green-400 tracking-widest mt-2"><span>{{ displayDt }}</span><span class="text-sm ml-1 text-green-700">s</span></p>
+                        </div>
+                        <div class="text-xs text-gray-700 space-y-1 font-medium px-1">
+                            <p>• Đoạn đường $\Delta s$: <span class="font-bold text-blue-600"><span>{{ (sliderDs / 100).toFixed(2) }}</span> m</span></p>
+                            <p>• Tốc độ trung bình tính toán: <span class="font-bold text-red-600"><span>{{ calculatedV }}</span> m/s</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-[250px]">
+                    <div class="bg-slate-900 rounded-lg p-4 relative flex flex-col justify-between border border-slate-700 shadow-inner overflow-hidden">
+                        <span class="text-[10px] font-bold text-slate-500 tracking-wider absolute top-3 left-4">ANIMATION THỰC NGHIỆM (Vật lí thực)</span>
+                        
+                        <div class="w-full h-32 relative mt-6 flex items-center justify-center">
+                            <svg class="w-full h-full" viewBox="0 0 360 120">
+                                <line x1="20" y1="30" x2="340" y2="95" stroke="#64748b" stroke-width="4" stroke-linecap="round"/>
+                                
+                                <line x1="84" y1="15" x2="84" y2="75" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="2,2"/>
+                                <text x="70" y="10" fill="#cbd5e1" font-size="9" font-weight="bold">Cổng A</text>
+                                
+                                <line :x1="20 + (0.2 + sliderDs/100)*320" y1="15" :x2="20 + (0.2 + sliderDs/100)*320" y2="105" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="2,2"/>
+                                <text :x="10 + (0.2 + sliderDs/100)*320" y="10" fill="#cbd5e1" font-size="9" font-weight="bold">Cổng B</text>
+                                
+                                <circle :cx="ballPos.x" :cy="ballPos.y" r="6" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
+                            </svg>
+                        </div>
+                        <div class="text-[10px] text-slate-400 italic bg-slate-800 p-2 rounded mt-2">
+                            * Thuật toán: Vẽ bằng phương trình $s = \frac{1}{2}at^2$. Đồng hồ đếm giờ ngay khi bi chạm cổng A và dừng khi chạm cổng B.
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg p-4 border border-gray-200 shadow-inner flex flex-col justify-between">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-xs font-bold text-gray-500 tracking-wider">ĐỒ THỊ THỰC NGHIỆM ĐÃ ĐO</span>
+                            <button @click="clearLog" class="text-xs font-bold text-red-600 bg-red-50 px-3 py-1 rounded hover:bg-red-100 border border-red-200 transition">Xóa dữ liệu</button>
+                        </div>
+                        <div class="flex-1 relative w-full h-[180px]">
+                            <canvas id="experimentChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 4">
+                <h2 class="text-xl font-bold text-blue-700 mb-4 border-b-2 border-blue-200 pb-2">📝 Trắc nghiệm tư duy thực nghiệm</h2>
+                
+                <div class="space-y-6">
+                    <div v-for="(q, qIndex) in questions" :key="q.id" class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <p class="font-bold text-gray-800 mb-3">Câu {{ qIndex + 1 }}: <span v-html="q.text"></span></p>
+                        
+                        <div class="flex flex-col gap-2">
+                            <button v-for="(opt, oIndex) in q.options" :key="oIndex"
+                                @click="selectOption(q.id, oIndex)"
+                                class="text-left px-4 py-3 border rounded-md transition-all duration-200"
+                                :class="getOptionClass(q, oIndex)">
+                                <span v-html="opt.text"></span>
+                            </button>
+                        </div>
+                        
+                        <div v-if="q.selected !== null" 
+                             class="mt-3 p-4 rounded-md text-sm border font-medium leading-relaxed"
+                             :class="q.options[q.selected].isCorrect ? 'bg-green-100 border-green-400 text-green-800' : 'bg-red-100 border-red-400 text-red-900'">
+                            💡 <strong>Phân tích kĩ thuật:</strong> <span v-html="q.options[q.selected].feedback"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                const tabs = ['1. Khởi động', '2. Lý thuyết', '3. Mô phỏng', '4. Trắc nghiệm'];
+                const activeTab = ref(1);
+                let chartInstance = null;
+
+                const triggerMathJax = () => {
+                    nextTick(() => {
+                        if (window.MathJax && MathJax.typesetClear) {
+                            MathJax.typesetClear();
+                            MathJax.typesetPromise().catch((err) => console.log(err.message));
+                        }
+                    });
+                };
+
+                const changeTab = (tabIndex) => {
+                    activeTab.value = tabIndex;
+                    triggerMathJax();
+                };
+
+                // --- TAB 1: KÉO THẢ GHÉP LINH KIỆN ---
+                const draggedItem = ref(null);
+                const toast = ref({ show: false, message: '', isError: false });
+                let toastTimer = null;
+
+                const showToast = (msg, isError = false) => {
+                    toast.value = { show: true, message: msg, isError };
+                    if (toastTimer) clearTimeout(toastTimer);
+                    toastTimer = setTimeout(() => { toast.value.show = false; }, 2500);
+                };
+
+                const sourceList = ref([
+                    { id: 1, text: 'Cổng quang điện', targetId: 't1' },
+                    { id: 2, text: 'Đồng hồ hiện số', targetId: 't2' },
+                    { id: 3, text: 'Thước mét cố định', targetId: 't3' },
+                    { id: 4, text: 'Viên bi sắt / Xe', targetId: 't4' }
+                ].sort(() => Math.random() - 0.5));
+
+                const targets = ref([
+                    { id: 't1', desc: 'Dụng cụ đóng vai trò cảm biến quang học, ngắt/mở chùm tia hồng ngoại để gửi tín hiệu điện về trung tâm.', items: [] },
+                    { id: 't2', desc: 'Bộ đếm điện tử sử dụng chu kỳ dao động thạch anh, tự động đếm xung và ghi thời gian chính xác đến phần nghìn giây (ms).', items: [] },
+                    { id: 't3', desc: 'Dụng cụ đo trực tiếp đại số dùng để xác định khoảng cách giữa hai vị trí chặn của cảm biến.', items: [] },
+                    { id: 't4', desc: 'Đối tượng chuyển động được thả lăn trên máng nghiêng để tạo ra hành trình thực nghiệm.', items: [] }
+                ]);
+
+                const dragStart = (item, sourceId) => { draggedItem.value = { item, sourceId }; };
+                
+                const drop = (targetId) => {
+                    if (!draggedItem.value) return;
+                    const { item, sourceId } = draggedItem.value;
+                    
+                    if (targetId !== 'source' && targetId !== item.targetId) {
+                        showToast('❌ Sai rồi! Linh kiện này không khớp với chức năng kĩ thuật mô tả.', true);
+                        draggedItem.value = null; return;
+                    }
+
+                    if (targetId !== 'source') showToast('✅ Lắp ráp chính xác!', false);
+                    
+                    if (sourceId === 'source') {
+                        sourceList.value = sourceList.value.filter(i => i.id !== item.id);
+                    } else {
+                        const oldTarget = targets.value.find(t => t.id === sourceId);
+                        if (oldTarget) oldTarget.items = oldTarget.items.filter(i => i.id !== item.id);
+                    }
+                    
+                    if (targetId === 'source') {
+                        sourceList.value.push(item);
+                    } else {
+                        const newTarget = targets.value.find(t => t.id === targetId);
+                        if (newTarget) newTarget.items.push(item);
+                    }
+                    draggedItem.value = null;
+                };
+
+                // --- TAB 3: MÔ PHỎNG REAL-TIME VÀ FIX LỖI PROXY CHART.JS ---
+                const sliderDs = ref(50); // cm
+                const sliderAlpha = ref(15); // độ
+                const isRolling = ref(false);
+                const displayDt = ref("0.000");
+                const calculatedV = ref("0.00");
+                const ballPos = ref({ x: 20, y: 30 }); // Toạ độ bắt đầu của bi
+
+                const initChart = () => {
+                    const ctx = document.getElementById('experimentChart').getContext('2d');
+                    chartInstance = new Chart(ctx, {
+                        type: 'scatter',
+                        data: {
+                            datasets: [{
+                                label: 'Lịch sử đo (Δs, Δt)',
+                                data: [], // Sử dụng mảng thuần, không bị Vue Proxy theo dõi
+                                backgroundColor: '#dc2626',
+                                pointRadius: 5,
+                                pointHoverRadius: 8
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: false, // Tắt animation để tối ưu render tức thì
+                            plugins: { legend: { display: false } },
+                            scales: {
+                                x: { title: { display: true, text: 'Khoảng cách Δs (m)', font: {weight: 'bold'} }, min: 0, max: 1.0 },
+                                y: { title: { display: true, text: 'Thời gian đo Δt (s)', font: {weight: 'bold'} }, min: 0, max: 1.5 }
+                            }
+                        }
+                    });
+                };
+
+                const startExperiment = () => {
+                    if (isRolling.value) return;
+                    isRolling.value = true;
+                    displayDt.value = "0.000";
+                    calculatedV.value = "0.00";
+                    ballPos.value = { x: 20, y: 30 }; // Đưa bi về vạch xuất phát
+
+                    // Lấy dữ liệu và tính toán vật lí
+                    const dsMeters = parseFloat(sliderDs.value) / 100;
+                    const rad = parseFloat(sliderAlpha.value) * Math.PI / 180;
+                    const a = 2.0 * Math.sin(rad); // Gia tốc mô phỏng
+                    
+                    const d1 = 0.2; // Khoảng cách từ đỉnh đến Cổng A
+                    const tA = Math.sqrt(2 * d1 / a); // Thời gian tới Cổng A
+                    const tB = Math.sqrt(2 * (d1 + dsMeters) / a); // Thời gian tới Cổng B
+                    
+                    // Thêm nhiễu ngẫu nhiên thực nghiệm (+/- 0.8%)
+                    const noise = 1.0 + (Math.random() * 0.016 - 0.008);
+                    const actualDt = (tB - tA) * noise; 
+
+                    let startAnimTime = null;
+
+                    // Vòng lặp vẽ hình ảnh (60 khung hình/giây)
+                    const animate = (timestamp) => {
+                        if (!startAnimTime) startAnimTime = timestamp;
+                        // Tính thời gian thực tế đã trôi qua (giây)
+                        const t = (timestamp - startAnimTime) / 1000;
+                        
+                        // Phương trình s = 0.5 * a * t^2
+                        const currentS = 0.5 * a * t * t;
+                        const cappedS = Math.min(currentS, 1.0); // Khóa quãng đường tối đa 1 mét
+                        
+                        // Cập nhật toạ độ X, Y SVG của viên bi
+                        ballPos.value.x = 20 + cappedS * 320;
+                        ballPos.value.y = 30 + cappedS * 65;
+
+                        // Đồng hồ nhảy số Real-time khi nằm giữa 2 cổng
+                        if (t >= tA && t < tB) {
+                            displayDt.value = ((t - tA) * noise).toFixed(3);
+                        } else if (t >= tB) {
+                            displayDt.value = actualDt.toFixed(3);
+                        }
+
+                        // Kiểm tra kết thúc hành trình
+                        if (cappedS < 1.0 && t <= tB + 0.2) {
+                            requestAnimationFrame(animate); // Chạy tiếp
+                        } else {
+                            // Chốt số liệu
+                            isRolling.value = false;
+                            displayDt.value = actualDt.toFixed(3);
+                            calculatedV.value = (dsMeters / actualDt).toFixed(2);
+
+                            // Push vào Chart.js thuần (không qua Vue proxy) để chống lag, treo máy
+                            if (chartInstance) {
+                                chartInstance.data.datasets[0].data.push({ x: dsMeters, y: actualDt });
+                                chartInstance.update('none'); // Update không có hiệu ứng giúp nhẹ máy
+                            }
+                        }
+                    };
+                    
+                    requestAnimationFrame(animate);
+                };
+
+                const clearLog = () => {
+                    if (chartInstance) {
+                        chartInstance.data.datasets[0].data = []; // Xóa mảng thuần
+                        chartInstance.update();
+                    }
+                    displayDt.value = "0.000";
+                    calculatedV.value = "0.00";
+                    ballPos.value = { x: 20, y: 30 };
+                };
+
+                // --- TAB 4: TRẮC NGHIỆM ---
+                const questions = ref([
+                    {
+                        id: 1,
+                        text: 'Phép đo tốc độ bằng cổng quang điện và đồng hồ đo thời gian hiện số trong bài thực hành này thuộc loại phép đo nào?',
+                        options: [
+                            { text: 'A. Phép đo trực tiếp.', isCorrect: false, feedback: 'Bẫy: Tốc độ không đọc trực tiếp ra số từ bất kì dụng cụ cơ học đơn lẻ nào, ta phải qua khâu chia tỉ lệ.' },
+                            { text: 'B. Phép đo gián tiếp.', isCorrect: true, feedback: 'Đúng: Ta tiến hành đo trực tiếp chiều dài quãng đường $\\Delta s$ bằng thước và thời gian $\\Delta t$ bằng đồng hồ, rồi lập luận phép tính toán học $v = \\frac{\\Delta s}{\\Delta t}$.' },
+                            { text: 'C. Phép đo thống kê xác suất.', isCorrect: false, feedback: 'Bẫy: Đây chỉ là tên gọi phương pháp xử lý toán học sai số ngẫu nhiên.' },
+                            { text: 'D. Phép đo vi mô.', isCorrect: false, feedback: 'Bẫy: Thuật ngữ hoàn toàn không có nghĩa trong cấu trúc đo động học.' }
+                        ],
+                        selected: null
+                    },
+                    {
+                        id: 2,
+                        text: 'Để đo thời gian viên bi chuyển động từ cổng quang điện A đến cổng quang điện B, ta phải bật nút chọn chế độ làm việc (MODE) nào trên đồng hồ hiện số?',
+                        options: [
+                            { text: 'A. Chế độ MODE A.', isCorrect: false, feedback: 'Bẫy: Chế độ này dùng để đo thời gian chắn sáng của riêng tấm chắn khi qua cổng A.' },
+                            { text: 'B. Chế độ MODE B.', isCorrect: false, feedback: 'Bẫy: Chế độ này chỉ đo riêng thời gian chắn của cổng B.' },
+                            { text: 'C. Chế độ MODE $A \\leftrightarrow B$.', isCorrect: true, feedback: 'Đúng: Đồng hồ mở mạch đếm xung điện ngay khi bi cắt tia hồng ngoại cổng A và tự động ngắt khóa lưu dữ liệu khi bi cắt tia cổng B.' },
+                            { text: 'D. Chế độ MODE T.', isCorrect: false, feedback: 'Bẫy: Chế độ đo chu kỳ tổng hợp, dùng cho con lắc lò xo và con lắc đơn.' }
+                        ],
+                        selected: null
+                    },
+                    {
+                        id: 3,
+                        text: 'Trong một lần thực hành, học sinh đo được khoảng cách giữa hai cổng quang điện là $\\Delta s = 50.0~cm$. Đồng hồ hiện số ghi nhận thời gian chạy qua hai cổng là $\\Delta t = 0.400~s$. Tốc độ trung bình thực nghiệm của vật là:',
+                        options: [
+                            { text: 'A. $1.25~m/s$.', isCorrect: false, feedback: 'Bẫy tính toán: Phép tính bị sai lệch số mũ.' },
+                            { text: 'B. $125~m/s$.', isCorrect: false, feedback: 'Bẫy đơn vị: Bạn đã quên chuyển đổi đơn vị độ dài từ $cm$ sang mét tiêu chuẩn ($50.0~cm = 0.5~m$).' },
+                            { text: 'C. $1.25~cm/s$.', isCorrect: false, feedback: 'Bẫy đơn vị: Đầu ra tính toán đang là mét trên giây ($m/s$) nhưng bị gắn sai kí hiệu.' },
+                            { text: 'D. $1.25~m/s$.', isCorrect: true, feedback: 'Đúng: Đổi đơn vị $s = 0.5~m$. Áp dụng phương trình cốt lõi: $v = \\frac{\\Delta s}{\\Delta t} = \\frac{0.5}{0.4} = 1.25~m/s$.' }
+                        ],
+                        selected: null
+                    },
+                    {
+                        id: 4,
+                        text: 'Một nhóm học sinh giữ nguyên khoảng cách $\\Delta s = 40.0~cm$ và đo thời gian $\\Delta t$ qua hai cổng 5 lần liên tiếp. Kết quả thu được lần lượt là: $0.312~s; 0.315~s; 0.311~s; 0.313~s; 0.314~s$. Giá trị thời gian trung bình $\\overline{\\Delta t}$ của phép đo là bao nhiêu và lỗi ngộ nhận nào cần tránh?',
+                        options: [
+                            { text: 'A. $0.313~s$. Trung bình cộng luôn triệt tiêu hoàn toàn mọi loại sai số hệ thống của dụng cụ đo.', isCorrect: false, feedback: 'Bẫy thực nghiệm: Tính toán trung bình chỉ làm giảm tác hại của sai số ngẫu nhiên do thao tác hay nhiễu dòng, không thể xóa bỏ sai số hệ thống cố định do lỗi thiết bị (như thước bị co giãn).' },
+                            { text: 'B. $0.313~s$. Giá trị trung bình được xác định bằng tổng các giá trị đo chia cho số lần đo, giúp giảm ảnh hưởng của sai số ngẫu nhiên.', isCorrect: true, feedback: 'Đúng: Công thức tính toán chuẩn mực đại số: $\\overline{\\Delta t} = \\frac{0.312 + 0.315 + 0.311 + 0.313 + 0.314}{5} = 0.313~s$.' },
+                            { text: 'C. $0.315~s$. Cần lấy giá trị lớn nhất vì đó là lượt đo tính đến lực cản ma sát.', isCorrect: false, feedback: 'Bẫy ngộ nhận lý thuyết: Lấy điểm biên cực trị là vi phạm quy tắc thống kê thực hành.' },
+                            { text: 'D. $0.311~s$. Cần lấy giá trị nhỏ nhất vì đó là lượt đo lý tưởng phản ánh trạng thái không ma sát.', isCorrect: false, feedback: 'Bẫy ngộ nhận lý thuyết: Điểm rơi nhỏ nhất chỉ là sai số ngẫu nhiên âm, không đại diện cho giá trị thực của phép đo.' }
+                        ],
+                        selected: null
+                    }
+                ]);
+
+                const selectOption = (qId, optIdx) => {
+                    const q = questions.value.find(q => q.id === qId);
+                    if (q.selected === null) {
+                        q.selected = optIdx;
+                        triggerMathJax(); 
+                    }
+                };
+
+                const getOptionClass = (q, oIndex) => {
+                    if (q.selected === null) return 'bg-white hover:bg-gray-100 border-gray-300';
+                    if (q.selected === oIndex) return q.options[oIndex].isCorrect ? 'bg-green-600 text-white border-green-700' : 'bg-red-500 text-white border-red-600';
+                    if (q.options[oIndex].isCorrect) return 'bg-green-100 border-green-500 text-green-900 font-bold'; 
+                    return 'bg-gray-100 border-gray-200 opacity-60'; 
+                };
+
+                onMounted(() => {
+                    initChart();
+                    triggerMathJax();
+                });
+
+                return {
+                    tabs, activeTab, changeTab,
+                    sourceList, targets, dragStart, drop,
+                    toast,
+                    sliderDs, sliderAlpha, isRolling, displayDt, calculatedV, ballPos, startExperiment, clearLog,
+                    questions, selectOption, getOptionClass
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
